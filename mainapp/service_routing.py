@@ -56,6 +56,7 @@ def get_route(
     ###
     subpolygons_traversal_order: Optional[list[int]] = None,  # Same length as triangulation_requirements
     avoidance_config: Optional[dict] = None,
+    anchored_grid: bool = False,  # sweep lines anchored at the field boundary, see services_draw.get_grid
 ):
     # This prevents really strange namespace/scope issues
     # Same issue which is partially addressed by monkey patch in settings.py
@@ -96,7 +97,9 @@ def get_route(
 
             sub_field = [[p.x, p.y] for p in subpolygon.border.vertices]
             transform_to_equidistant(sub_field)
-            sub_grid = get_grid(sub_field, grid_step, angle, do_transform=False, trans=pyproj_transformer)
+            sub_grid = get_grid(
+                sub_field, grid_step, angle, do_transform=False, trans=pyproj_transformer, anchored=anchored_grid
+            )
             for sub_i, sub_sub_grid in enumerate(sub_grid):
                 if not sub_sub_grid:
                     continue
@@ -111,7 +114,7 @@ def get_route(
     else:  # No Holes
         angle = _direction_to_angle(direction)
         if grid is None:
-            grid = get_grid(field, grid_step, angle, trans=pyproj_transformer)
+            grid = get_grid(field, grid_step, angle, trans=pyproj_transformer, anchored=anchored_grid)
         car_waypoints = _resolve_car_waypoints(car_move, grid, road)
         waypoints = get_waypoints(grid, car_waypoints, drones, start, avoidance_config=avoidance_config)
     return grid, waypoints, car_waypoints, car_waypoints[0]
@@ -407,8 +410,12 @@ def avoid_obstacle_3d(start_pt, end_pt, hole_polygons, avoidance_config, current
     return result_coords, current_alt
 
 
-def add_3d_path(drone_waypoints, path_3d, drone):
-    """Add 3D path points (lon, lat, altitude) as waypoints. Returns total distance."""
+def add_3d_path(drone_waypoints, path_3d, drone, spray_last=True):
+    """Add 3D path points (lon, lat, altitude) as waypoints. Returns total distance.
+
+    The last point is a working waypoint (spray_on) unless spray_last is False,
+    which the return leg to the truck uses.
+    """
     total_distance = 0
     for idx, point in enumerate(path_3d):
         if idx > 0:
@@ -420,124 +427,108 @@ def add_3d_path(drone_waypoints, path_3d, drone):
             if abs(last["lon"] - point[0]) < 1e-10 and abs(last["lat"] - point[1]) < 1e-10:
                 continue
         height = point[2] if len(point) > 2 else 10
-        spray_on = idx == len(path_3d) - 1
+        spray_on = spray_last and idx == len(path_3d) - 1
         add_waypoint(drone_waypoints, [point[0], point[1]], drone, height=height, spray_on=spray_on)
     return total_distance
 
 
+def _leg_waypoints(start_pt, end_pt, drone, hole_polygons, avoidance_config, current_alt, end_spray):
+    """Waypoints that take a drone from start_pt to end_pt (start_pt itself excluded).
+
+    The leg is a straight segment, or an obstacle-avoiding path when the
+    segment crosses a hole. Returns (waypoints, length_km, exit_altitude).
+    Nothing is appended to a sortie here, so the caller can test whether the
+    leg still fits into the range of the drone before committing it.
+    """
+    leg = []
+    if hole_polygons and path_crosses_holes(start_pt, end_pt, hole_polygons):
+        use_3d = avoidance_config is not None and avoidance_config.get("strategy", "2d") != "2d"
+        if use_3d:
+            path_3d, exit_alt = avoid_obstacle_3d(start_pt, end_pt, hole_polygons, avoidance_config, current_alt)
+            length = add_3d_path(leg, path_3d, drone, spray_last=end_spray)
+        else:
+            adjusted_path = adjust_path_around_holes(start_pt, end_pt, hole_polygons)
+            length = add_adjusted_path(leg, adjusted_path, drone, height=current_alt, spray_last=end_spray)
+            exit_alt = current_alt
+        # the helpers emit the start point first (the list was empty); drop it
+        return leg[1:], length, exit_alt
+    add_waypoint(leg, end_pt, drone, height=current_alt, spray_on=end_spray)
+    return leg, calc_vincenty_lonlat(start_pt, end_pt), current_alt
+
+
+def _build_sortie(points, cursor, car_waypoint, next_car_waypoint, drone, hole_polygons, avoidance_config, alt):
+    """Build one sortie that starts at car_waypoint and lands at next_car_waypoint.
+
+    Grid points are taken from points[cursor:] in sweep order. A point is
+    appended only if the complete sortie (launch leg, working legs, obstacle
+    detours and the return leg from that point, detour included) fits into the
+    range of the drone. Returns (waypoints, new_cursor); the waypoint list is
+    empty when the drone cannot serve the next point from this stop.
+    """
+    max_range = drone.max_distance_no_load
+    sortie = []
+    add_waypoint(sortie, car_waypoint, drone, height=alt)
+    position = car_waypoint
+    flown = 0.0
+    return_leg = None
+    while cursor < len(points):
+        point = points[cursor]
+        leg, leg_len, leg_alt = _leg_waypoints(position, point, drone, hole_polygons, avoidance_config, alt, True)
+        back, back_len, _ = _leg_waypoints(
+            point, next_car_waypoint, drone, hole_polygons, avoidance_config, leg_alt, False
+        )
+        if flown + leg_len + back_len > max_range + 1e-9:
+            break
+        sortie.extend(leg)
+        flown += leg_len
+        alt = leg_alt
+        position = point
+        return_leg = back
+        cursor += 1
+    if return_leg is None:
+        return [], cursor
+    sortie.extend(return_leg)
+    return sortie, cursor
+
+
 def get_waypoints(grid, car_waypoints, drones, start, holes=None, avoidance_config=None):
+    """Split the boustrophedon sweep of the grid into sorties.
+
+    At every truck stop each drone of the sequence flies one sortie: it leaves
+    the stop, continues the sweep at the first grid point that is still
+    uncovered and lands at the next stop (the last stop is reused as long as
+    points remain). The range of a drone bounds the complete length of each of
+    its sorties, see _build_sortie. A point that no drone can serve from the
+    last stop stays uncovered, which the caller detects by comparing the grid
+    with the working waypoints.
+    """
     waypoints = []
-    zamboni_iterator = iterate_zamboni(grid, start)
+    points = list(iterate_zamboni(grid, start))
+    cursor = 0
 
     hole_polygons = [Polygon(hole) for hole in holes] if holes else []
-    use_3d = avoidance_config is not None and avoidance_config.get("strategy", "2d") != "2d"
     working_alt = avoidance_config["height_min"] if avoidance_config else 10
+    moving_pairs = max(len(car_waypoints) - 1, 0)
 
-    last_point = None
-    for car_waypoint, next_car_waypoint in iterate_car_waypoints(car_waypoints):
-        point = None
+    for pair_idx, (car_waypoint, next_car_waypoint) in enumerate(iterate_car_waypoints(car_waypoints)):
+        progressed = False
         for drone in drones:
-            drone_waypoints = []
-            point = None
-            total_drone_distance = 0
-            first_run = True
-            current_alt = working_alt  # reset altitude per drone flight
-            for point in zamboni_iterator:
-                # No more points, all traversed
-                if point is None:
-                    break
-
-                # Generate fly_to, if it's the first point to traverse by a drone
-                if total_drone_distance == 0:
-                    if calc_vincenty_lonlat(point, car_waypoint) > (drone.max_distance_no_load - total_drone_distance):
-                        continue
-                    fly_to_target = last_point or point
-                    fly_to_dist, current_alt = generate_fly_to(
-                        drone_waypoints,
-                        car_waypoint,
-                        fly_to_target,
-                        drone,
-                        hole_polygons,
-                        avoidance_config=avoidance_config,
-                        current_alt=current_alt,
-                    )
-                    total_drone_distance += fly_to_dist
-                    if last_point is None and drone_waypoints:
-                        last_wp = drone_waypoints[-1]
-                        if abs(last_wp["lon"] - point[0]) < 1e-10 and abs(last_wp["lat"] - point[1]) < 1e-10:
-                            # fly-to already added `point` (via hole-crossing 3D path)
-                            last_point = point
-                            if calc_vincenty_lonlat(point, next_car_waypoint) > (
-                                drone.max_distance_no_load - total_drone_distance
-                            ):
-                                break
-                            continue
-                        # fly-to landed at car, not at point — add point as first spray
-                        # (fly_to_dist already covers car→point distance, don't re-add)
-                        add_waypoint(drone_waypoints, point, drone, height=current_alt, spray_on=True)
-                        last_point = point
-                        first_run = False
-                        if calc_vincenty_lonlat(point, next_car_waypoint) > (
-                            drone.max_distance_no_load - total_drone_distance
-                        ):
-                            break
-                        continue
-
-                # If there's an untraversed point from previous drone - traverse it
-                if last_point and first_run and path_crosses_holes(last_point, point, hole_polygons):
-                    if use_3d:
-                        path_3d, current_alt = avoid_obstacle_3d(
-                            last_point, point, hole_polygons, avoidance_config, current_alt
-                        )
-                        total_drone_distance += add_3d_path(drone_waypoints, path_3d, drone)
-                    else:
-                        adjusted_path = adjust_path_around_holes(last_point, point, hole_polygons)
-                        total_drone_distance += add_adjusted_path(
-                            drone_waypoints, adjusted_path, drone, height=current_alt
-                        )
-                    last_point = point
-                    first_run = False
-                    continue
-
-                if last_point and path_crosses_holes(last_point, point, hole_polygons):
-                    if use_3d:
-                        path_3d, current_alt = avoid_obstacle_3d(
-                            last_point, point, hole_polygons, avoidance_config, current_alt
-                        )
-                        total_drone_distance += add_3d_path(drone_waypoints, path_3d, drone)
-                    else:
-                        adjusted_path = adjust_path_around_holes(last_point, point, hole_polygons)
-                        total_drone_distance += add_adjusted_path(
-                            drone_waypoints, adjusted_path, drone, height=current_alt
-                        )
-                    last_point = point
-                    continue
-
-                # Normal waypoint addition
-                total_drone_distance += calc_vincenty_lonlat(last_point or drone_waypoints[-1], point)
-                add_waypoint(drone_waypoints, point, drone, height=current_alt, spray_on=True)
-                last_point = point
-
-                # If you will not be able to return - break
-                if calc_vincenty_lonlat(point, next_car_waypoint) > (drone.max_distance_no_load - total_drone_distance):
-                    break
-
-            if drone_waypoints:
-                total_drone_distance += generate_fly_back(
-                    drone_waypoints,
-                    next_car_waypoint,
-                    drone,
-                    hole_polygons,
-                    avoidance_config=avoidance_config,
-                    current_alt=current_alt,
-                )
-                waypoints.append(drone_waypoints)
-            if point is None:
+            if cursor >= len(points):
                 break
-        if point is None:
+            sortie, new_cursor = _build_sortie(
+                points, cursor, car_waypoint, next_car_waypoint, drone, hole_polygons, avoidance_config, working_alt
+            )
+            if new_cursor > cursor:
+                waypoints.append(sortie)
+                cursor = new_cursor
+                progressed = True
+        if cursor >= len(points):
             break
-    # Filter empty segments but keep even short ones (fly-to + 1 spray + fly-back = 3)
-    waypoints = [seg for seg in waypoints if any(wp["spray_on"] for wp in seg)]
+        # At the last stop (which repeats) a full pass without progress means
+        # that no drone can serve the next point at all: leave it uncovered and
+        # go on with the rest of the sweep.
+        if not progressed and pair_idx >= moving_pairs:
+            cursor += 1
     return waypoints
 
 
@@ -563,9 +554,9 @@ def generate_fly_back(drone_waypoints, drones_init, drone, hole_polygons=None, a
         if path_crosses_holes(start_point, drones_init, hole_polygons):
             if use_3d:
                 path_3d, _ = avoid_obstacle_3d(start_point, drones_init, hole_polygons, avoidance_config, current_alt)
-                return add_3d_path(drone_waypoints, path_3d, drone)
+                return add_3d_path(drone_waypoints, path_3d, drone, spray_last=False)
             adjusted_path = adjust_path_around_holes(start_point, drones_init, hole_polygons)
-            return add_adjusted_path(drone_waypoints, adjusted_path, drone, height=current_alt)
+            return add_adjusted_path(drone_waypoints, adjusted_path, drone, height=current_alt, spray_last=False)
     add_waypoint(drone_waypoints, drones_init, drone, height=current_alt)
     if len(drone_waypoints) >= 2:
         return calc_vincenty_lonlat(drones_init, [drone_waypoints[-2]["lon"], drone_waypoints[-2]["lat"]])
@@ -673,7 +664,12 @@ def adjust_path_around_holes(start_point, end_point, hole_polygons):
     return final_coords
 
 
-def add_adjusted_path(drone_waypoints, adjusted_path, drone, height=10):
+def add_adjusted_path(drone_waypoints, adjusted_path, drone, height=10, spray_last=True):
+    """Add a 2D detour path as waypoints. Returns total distance.
+
+    The last point is a working waypoint (spray_on) unless spray_last is False,
+    which the return leg to the truck uses.
+    """
     total_distance = 0
     for idx, point in enumerate(adjusted_path):
         if idx > 0:
@@ -683,6 +679,6 @@ def add_adjusted_path(drone_waypoints, adjusted_path, drone, height=10):
             last = drone_waypoints[-1]
             if abs(last["lon"] - point[0]) < 1e-10 and abs(last["lat"] - point[1]) < 1e-10:
                 continue
-        spray_on = idx == len(adjusted_path) - 1
+        spray_on = spray_last and idx == len(adjusted_path) - 1
         add_waypoint(drone_waypoints, point, drone, height=height, spray_on=spray_on)
     return total_distance

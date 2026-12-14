@@ -30,18 +30,16 @@ django.setup()
 
 
 def transit_matrix(cd):
-    """Directed transit-time matrix (hours): M[i][j] = field i -> field j."""
-    from mainapp.utils import transit_time_hours
+    """Directed transit-time matrix (hours): M[i][j] = field i -> field j.
 
-    fds = cd["fields_data"]
+    Built from the same distance matrix as the evaluator (geodesic distances
+    between road exits and entries, or road-network distances when the campaign
+    carries them), divided by the truck speed of the campaign.
+    """
+    from scripts.ga_multi_common import transit_km_matrix
+
     speed = cd["campaign"].truck_speed_kmh
-    n = len(fds)
-    M = [[0.0] * n for _ in range(n)]
-    for i in range(n):
-        for j in range(n):
-            if i != j:
-                M[i][j] = transit_time_hours(fds[i]["road_latlon"], fds[j]["road_latlon"], speed)
-    return M
+    return [[d / speed for d in row] for row in transit_km_matrix(cd)]
 
 
 def tour_cost(M, order):
@@ -109,6 +107,152 @@ def nn_order(M):
     return best_order
 
 
+def two_opt_order(M, order=None):
+    """Local search on a directed open path: or-opt moves and segment reversals.
+
+    Starts from the nearest-neighbour tour unless an order is given and stops in
+    a local optimum. Used where the exact solvers do not apply.
+    """
+    order = list(order) if order is not None else nn_order(M)
+    n = len(order)
+    best = tour_cost(M, order)
+    improved = True
+    while improved:
+        improved = False
+        for i in range(n - 1):
+            for j in range(i + 1, n):
+                cand = order[:i] + order[i : j + 1][::-1] + order[j + 1 :]
+                c = tour_cost(M, cand)
+                if c < best - 1e-12:
+                    order, best, improved = cand, c, True
+        for seg in (1, 2, 3):
+            for i in range(n - seg + 1):
+                block = order[i : i + seg]
+                rest = order[:i] + order[i + seg :]
+                for k in range(len(rest) + 1):
+                    if k == i:
+                        continue
+                    cand = rest[:k] + block + rest[k:]
+                    c = tour_cost(M, cand)
+                    if c < best - 1e-12:
+                        order, best, improved = cand, c, True
+                        break
+                if improved:
+                    break
+            if improved:
+                break
+    return order
+
+
+def milp_order(M, time_limit=300.0):
+    """Exact open Hamiltonian path by mixed-integer programming (HiGHS).
+
+    The open path is closed through a dummy node with zero-cost arcs, and
+    subtours are excluded by Miller-Tucker-Zemlin constraints. Returns
+    (cost, order, proven_optimal); (None, None, False) if no tour was found.
+    """
+    import numpy as np
+    from scipy.optimize import Bounds, LinearConstraint, milp
+    from scipy.sparse import lil_matrix
+
+    n = len(M)
+    m = n + 1  # node n is the dummy
+    nx = m * m
+    nvar = nx + n  # x[i][j] then u[i] for the real nodes
+
+    def x(i, j):
+        return i * m + j
+
+    cost = np.zeros(nvar)
+    for i in range(n):
+        for j in range(n):
+            if i != j:
+                cost[x(i, j)] = M[i][j]
+    lb = np.zeros(nvar)
+    ub = np.ones(nvar)
+    for i in range(m):
+        ub[x(i, i)] = 0.0
+    lb[nx:] = 1.0
+    ub[nx:] = float(n)
+    integrality = np.zeros(nvar)
+    integrality[:nx] = 1
+
+    rows = 2 * m + n * (n - 1)
+    A = lil_matrix((rows, nvar))
+    lo = np.zeros(rows)
+    hi = np.zeros(rows)
+    r = 0
+    for i in range(m):  # one successor
+        for j in range(m):
+            if i != j:
+                A[r, x(i, j)] = 1.0
+        lo[r] = hi[r] = 1.0
+        r += 1
+    for j in range(m):  # one predecessor
+        for i in range(m):
+            if i != j:
+                A[r, x(i, j)] = 1.0
+        lo[r] = hi[r] = 1.0
+        r += 1
+    for i in range(n):  # u_i - u_j + n x_ij <= n - 1
+        for j in range(n):
+            if i == j:
+                continue
+            A[r, nx + i] = 1.0
+            A[r, nx + j] = -1.0
+            A[r, x(i, j)] = float(n)
+            lo[r] = -np.inf
+            hi[r] = float(n - 1)
+            r += 1
+
+    res = milp(
+        c=cost,
+        constraints=LinearConstraint(A.tocsr(), lo, hi),
+        integrality=integrality,
+        bounds=Bounds(lb, ub),
+        options={"time_limit": time_limit, "mip_rel_gap": 0.0},
+    )
+    if res.x is None:
+        return None, None, False
+    succ = {}
+    for i in range(m):
+        for j in range(m):
+            if i != j and res.x[x(i, j)] > 0.5:
+                succ[i] = j
+    order = []
+    node = succ[n]
+    while node != n and len(order) <= n:
+        order.append(node)
+        node = succ[node]
+    if sorted(order) != list(range(n)):
+        return None, None, False
+    return tour_cost(M, order), order, res.status == 0
+
+
+_HELD_KARP_MAX_N = 15
+
+
+def exact_order(M):
+    """Best available minimum-transit tour. Returns (cost, order, method).
+
+    Held-Karp up to N = 15; beyond that the mixed-integer program, which also
+    proves optimality at the sizes used here (method "milp"). If the solver
+    does not finish, the best of its incumbent and the local-search tour is
+    returned with method "heuristic".
+    """
+    n = len(M)
+    if n <= _HELD_KARP_MAX_N:
+        cost, order = held_karp(M, minimize=True)
+        return cost, order, "held-karp"
+    ls = two_opt_order(M)
+    cost, order, proven = milp_order(M)
+    if order is not None and proven:
+        return cost, order, "milp"
+    if order is not None and cost < tour_cost(M, ls):
+        return cost, order, "heuristic"
+    return tour_cost(M, ls), ls, "heuristic"
+
+
 def main():
     from scripts.ga_multi_common import load_campaign
 
@@ -123,8 +267,8 @@ def main():
         cd = load_campaign(cid)
         n = cd["num_fields"]
         M = transit_matrix(cd)
-        opt_c, opt_o = held_karp(M, minimize=True)
-        worst_c, _ = held_karp(M, minimize=False)
+        opt_c, opt_o, opt_method = exact_order(M)
+        worst_c = held_karp(M, minimize=False)[0] if n <= _HELD_KARP_MAX_N else float("nan")
         nn_o = nn_order(M)
         nn_c = tour_cost(M, nn_o)
         dflt_o = list(range(n))
@@ -143,6 +287,7 @@ def main():
             "default": dflt_c,
             "worst": worst_c,
             "opt_order": opt_o,
+            "opt_method": opt_method,
             "nn_order": nn_o,
             "nn_gap_pct": nn_gap,
             "default_gap_pct": dflt_gap,

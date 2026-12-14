@@ -1,0 +1,1108 @@
+{
+ "type": "FeatureCollection",
+ "name": "R12real",
+ "attribution": "© OpenStreetMap contributors, ODbL 1.0",
+ "fetched": "2026-12-08",
+ "osm_timestamp": "2026-12-08T07:42:48Z",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-01",
+    "osm_way_id": 681592127,
+    "landuse": "meadow",
+    "area_ha": 42.4,
+    "vertices": 4,
+    "holes": [],
+    "road_osm_way_id": 1194684032,
+    "road_highway": "residential",
+    "road_length_km": 1.096,
+    "road_distance_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.3835494,
+       50.9951458
+      ],
+      [
+       71.3838283,
+       50.9922692
+      ],
+      [
+       71.3973467,
+       50.9902702
+      ],
+      [
+       71.3967244,
+       50.995632
+      ],
+      [
+       71.3835494,
+       50.9951458
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-01",
+    "osm_way_id": 1194684032,
+    "highway": "residential",
+    "length_km": 1.096
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.3824175,
+      50.9952521
+     ],
+     [
+      71.3980114,
+      50.9957594
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-02",
+    "osm_way_id": 693483475,
+    "landuse": "farmland",
+    "area_ha": 28.6,
+    "vertices": 13,
+    "holes": [],
+    "road_osm_way_id": 1221899320,
+    "road_highway": "service",
+    "road_length_km": 0.829,
+    "road_distance_m": 11
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.3307613,
+       50.9379731
+      ],
+      [
+       71.3331002,
+       50.9351816
+      ],
+      [
+       71.3389022,
+       50.9357022
+      ],
+      [
+       71.342904,
+       50.9358848
+      ],
+      [
+       71.3434083,
+       50.937974
+      ],
+      [
+       71.3391597,
+       50.9387785
+      ],
+      [
+       71.3372392,
+       50.9395695
+      ],
+      [
+       71.3350505,
+       50.9391841
+      ],
+      [
+       71.3342566,
+       50.9380821
+      ],
+      [
+       71.3333661,
+       50.937717
+      ],
+      [
+       71.332894,
+       50.9379672
+      ],
+      [
+       71.3339133,
+       50.9391233
+      ],
+      [
+       71.3323039,
+       50.9391436
+      ],
+      [
+       71.3307613,
+       50.9379731
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-02",
+    "osm_way_id": 1221899320,
+    "highway": "service",
+    "length_km": 0.829
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.3277043,
+      50.9391303
+     ],
+     [
+      71.3325119,
+      50.9392505
+     ],
+     [
+      71.3337967,
+      50.9392235
+     ],
+     [
+      71.3342634,
+      50.9392877
+     ],
+     [
+      71.3376192,
+      50.9418175
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-03",
+    "osm_way_id": 693498091,
+    "landuse": "farmland",
+    "area_ha": 31.4,
+    "vertices": 11,
+    "holes": [],
+    "road_osm_way_id": 1357683146,
+    "road_highway": "service",
+    "road_length_km": 0.527,
+    "road_distance_m": 17
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.3830084,
+       50.95538
+      ],
+      [
+       71.3804657,
+       50.9474045
+      ],
+      [
+       71.3790173,
+       50.9475734
+      ],
+      [
+       71.3781375,
+       50.9478709
+      ],
+      [
+       71.3763673,
+       50.9490064
+      ],
+      [
+       71.3757128,
+       50.9499595
+      ],
+      [
+       71.3753695,
+       50.9509531
+      ],
+      [
+       71.3754017,
+       50.9521224
+      ],
+      [
+       71.3761098,
+       50.9533119
+      ],
+      [
+       71.3771612,
+       50.9542919
+      ],
+      [
+       71.3810665,
+       50.9554341
+      ],
+      [
+       71.3830084,
+       50.95538
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-03",
+    "osm_way_id": 1357683146,
+    "highway": "service",
+    "length_km": 0.527
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.3779155,
+      50.9558603
+     ],
+     [
+      71.3786313,
+      50.9548868
+     ],
+     [
+      71.3838799,
+      50.9564536
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-04",
+    "osm_way_id": 693498092,
+    "landuse": "farmland",
+    "area_ha": 31.3,
+    "vertices": 11,
+    "holes": [],
+    "road_osm_way_id": 1357683146,
+    "road_highway": "service",
+    "road_length_km": 0.335,
+    "road_distance_m": 96
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.3832659,
+       50.9553124
+      ],
+      [
+       71.3805301,
+       50.9473617
+      ],
+      [
+       71.3818712,
+       50.9471927
+      ],
+      [
+       71.3833517,
+       50.9472941
+      ],
+      [
+       71.3846177,
+       50.9475982
+      ],
+      [
+       71.3864846,
+       50.9484837
+      ],
+      [
+       71.3876862,
+       50.9496125
+      ],
+      [
+       71.3883299,
+       50.9513158
+      ],
+      [
+       71.3877184,
+       50.9529785
+      ],
+      [
+       71.3871176,
+       50.9536206
+      ],
+      [
+       71.3859696,
+       50.9544789
+      ],
+      [
+       71.3832659,
+       50.9553124
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-04",
+    "osm_way_id": 1357683146,
+    "highway": "service",
+    "length_km": 0.335
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.3795677,
+      50.9551663
+     ],
+     [
+      71.3838799,
+      50.9564536
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-05",
+    "osm_way_id": 693498096,
+    "landuse": "farmland",
+    "area_ha": 33.5,
+    "vertices": 11,
+    "holes": [],
+    "road_osm_way_id": 618567316,
+    "road_highway": "service",
+    "road_length_km": 0.457,
+    "road_distance_m": 93
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.3803369,
+       50.9473011
+      ],
+      [
+       71.3789744,
+       50.9474971
+      ],
+      [
+       71.376775,
+       50.9473079
+      ],
+      [
+       71.3745112,
+       50.9464088
+      ],
+      [
+       71.3729448,
+       50.9451177
+      ],
+      [
+       71.3724405,
+       50.9436576
+      ],
+      [
+       71.3726014,
+       50.9421095
+      ],
+      [
+       71.3735349,
+       50.9408723
+      ],
+      [
+       71.3743932,
+       50.9402098
+      ],
+      [
+       71.3761849,
+       50.939412
+      ],
+      [
+       71.3775796,
+       50.9391889
+      ],
+      [
+       71.3803369,
+       50.9473011
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-05",
+    "osm_way_id": 618567316,
+    "highway": "service",
+    "length_km": 0.457
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.371305,
+      50.9443166
+     ],
+     [
+      71.3726461,
+      50.9483356
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-06",
+    "osm_way_id": 693498105,
+    "landuse": "farmland",
+    "area_ha": 42.8,
+    "vertices": 16,
+    "holes": [],
+    "road_osm_way_id": 1101277900,
+    "road_highway": "service",
+    "road_length_km": 1.409,
+    "road_distance_m": 25
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.3642437,
+       50.9247526
+      ],
+      [
+       71.3633317,
+       50.9225411
+      ],
+      [
+       71.3617546,
+       50.921574
+      ],
+      [
+       71.3612503,
+       50.9201131
+      ],
+      [
+       71.3614756,
+       50.9199914
+      ],
+      [
+       71.3768822,
+       50.9180502
+      ],
+      [
+       71.3782126,
+       50.9220745
+      ],
+      [
+       71.377365,
+       50.9222233
+      ],
+      [
+       71.3757128,
+       50.9216687
+      ],
+      [
+       71.3741035,
+       50.9215131
+      ],
+      [
+       71.3727195,
+       50.9214861
+      ],
+      [
+       71.3708741,
+       50.9217093
+      ],
+      [
+       71.369297,
+       50.9221827
+      ],
+      [
+       71.3670117,
+       50.9235353
+      ],
+      [
+       71.3648874,
+       50.9238599
+      ],
+      [
+       71.3651985,
+       50.9246241
+      ],
+      [
+       71.3642437,
+       50.9247526
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-06",
+    "osm_way_id": 1101277900,
+    "highway": "service",
+    "length_km": 1.409
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.3592631,
+      50.920008
+     ],
+     [
+      71.3789192,
+      50.9175619
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-07",
+    "osm_way_id": 694201253,
+    "landuse": "farmland",
+    "area_ha": 73.2,
+    "vertices": 7,
+    "holes": [],
+    "road_osm_way_id": 999812962,
+    "road_highway": "track",
+    "road_length_km": 1.503,
+    "road_distance_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.4396539,
+       50.9615619
+      ],
+      [
+       71.4405551,
+       50.9651703
+      ],
+      [
+       71.4154067,
+       50.9684405
+      ],
+      [
+       71.4146342,
+       50.9656162
+      ],
+      [
+       71.4160719,
+       50.9654405
+      ],
+      [
+       71.4159646,
+       50.9648729
+      ],
+      [
+       71.4162436,
+       50.964454
+      ],
+      [
+       71.4396539,
+       50.9615619
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-07",
+    "osm_way_id": 999812962,
+    "highway": "track",
+    "length_km": 1.503
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.4165161,
+      50.9643415
+     ],
+     [
+      71.4375005,
+      50.9617319
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-08",
+    "osm_way_id": 694201302,
+    "landuse": "farmland",
+    "area_ha": 18.4,
+    "vertices": 5,
+    "holes": [
+     {
+      "source": "OpenStreetMap node 11563862312 (power=tower)",
+      "shape": "square of 40 m around the node"
+     }
+    ],
+    "road_osm_way_id": 1193507866,
+    "road_highway": "service",
+    "road_length_km": 0.319,
+    "road_distance_m": 55
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.396245,
+       50.9808032
+      ],
+      [
+       71.3929405,
+       50.9811814
+      ],
+      [
+       71.3940349,
+       50.979101
+      ],
+      [
+       71.3939705,
+       50.9671838
+      ],
+      [
+       71.3950434,
+       50.9670892
+      ],
+      [
+       71.396245,
+       50.9808032
+      ]
+     ],
+     [
+      [
+       71.3946311,
+       50.9705673
+      ],
+      [
+       71.3952013,
+       50.9705673
+      ],
+      [
+       71.3952013,
+       50.9709291
+      ],
+      [
+       71.3946311,
+       50.9709291
+      ],
+      [
+       71.3946311,
+       50.9705673
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-08",
+    "osm_way_id": 1193507866,
+    "highway": "service",
+    "length_km": 0.319
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.391408,
+      50.9816936
+     ],
+     [
+      71.3923345,
+      50.9817501
+     ],
+     [
+      71.3958938,
+      50.9813634
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-09",
+    "osm_way_id": 727363965,
+    "landuse": "farmland",
+    "area_ha": 100.3,
+    "vertices": 12,
+    "holes": [],
+    "road_osm_way_id": 1196659725,
+    "road_highway": "service",
+    "road_length_km": 0.382,
+    "road_distance_m": 8
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.3667976,
+       50.8838433
+      ],
+      [
+       71.3608109,
+       50.8849804
+      ],
+      [
+       71.3585472,
+       50.8849331
+      ],
+      [
+       71.3581287,
+       50.8848045
+      ],
+      [
+       71.3568627,
+       50.8811357
+      ],
+      [
+       71.355468,
+       50.8791455
+      ],
+      [
+       71.3536655,
+       50.8755441
+      ],
+      [
+       71.3526785,
+       50.8748806
+      ],
+      [
+       71.3509833,
+       50.8711705
+      ],
+      [
+       71.3530218,
+       50.8711705
+      ],
+      [
+       71.3568198,
+       50.8716308
+      ],
+      [
+       71.3625705,
+       50.8718881
+      ],
+      [
+       71.3667976,
+       50.8838433
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-09",
+    "osm_way_id": 1196659725,
+    "highway": "service",
+    "length_km": 0.382
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.3607019,
+      50.8702401
+     ],
+     [
+      71.3608709,
+      50.871739
+     ],
+     [
+      71.3639222,
+      50.8718352
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-10",
+    "osm_way_id": 727365909,
+    "landuse": "farmland",
+    "area_ha": 123.4,
+    "vertices": 7,
+    "holes": [],
+    "road_osm_way_id": 999812962,
+    "road_highway": "track",
+    "road_length_km": 1.204,
+    "road_distance_m": 10
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.4730044,
+       50.9371742
+      ],
+      [
+       71.4800639,
+       50.9215807
+      ],
+      [
+       71.4862867,
+       50.9227033
+      ],
+      [
+       71.4880462,
+       50.9240965
+      ],
+      [
+       71.4886255,
+       50.9251109
+      ],
+      [
+       71.4876814,
+       50.9280188
+      ],
+      [
+       71.4827032,
+       50.9387833
+      ],
+      [
+       71.4730044,
+       50.9371742
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-10",
+    "osm_way_id": 999812962,
+    "highway": "track",
+    "length_km": 1.204
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.4694744,
+      50.9368837
+     ],
+     [
+      71.4837325,
+      50.9390294
+     ],
+     [
+      71.4858613,
+      50.9398304
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-11",
+    "osm_way_id": 727450494,
+    "landuse": "farmland",
+    "area_ha": 15.3,
+    "vertices": 4,
+    "holes": [],
+    "road_osm_way_id": 1411051239,
+    "road_highway": "track",
+    "road_length_km": 0.764,
+    "road_distance_m": 44
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.4610801,
+       51.0050948
+      ],
+      [
+       71.4583764,
+       51.0002203
+      ],
+      [
+       71.4619813,
+       50.9991535
+      ],
+      [
+       71.4644275,
+       51.0041767
+      ],
+      [
+       71.4610801,
+       51.0050948
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-11",
+    "osm_way_id": 1411051239,
+    "highway": "track",
+    "length_km": 0.764
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.4548421,
+      51.0004978
+     ],
+     [
+      71.4592731,
+      50.9993414
+     ],
+     [
+      71.4617407,
+      50.9987844
+     ],
+     [
+      71.4621216,
+      50.9985379
+     ],
+     [
+      71.4647365,
+      50.9977216
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "field",
+    "name": "real-12",
+    "osm_way_id": 727450495,
+    "landuse": "farmland",
+    "area_ha": 15.5,
+    "vertices": 4,
+    "holes": [],
+    "road_osm_way_id": 1411051239,
+    "road_highway": "track",
+    "road_length_km": 0.746,
+    "road_distance_m": 46
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       71.4646206,
+       51.0040822
+      ],
+      [
+       71.4621959,
+       50.9990859
+      ],
+      [
+       71.4655433,
+       50.9981001
+      ],
+      [
+       71.4682469,
+       51.0030695
+      ],
+      [
+       71.4646206,
+       51.0040822
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "road",
+    "field": "real-12",
+    "osm_way_id": 1411051239,
+    "highway": "track",
+    "length_km": 0.746
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      71.4586923,
+      50.9994899
+     ],
+     [
+      71.4617407,
+      50.9987844
+     ],
+     [
+      71.4621216,
+      50.9985379
+     ],
+     [
+      71.462658,
+      50.9983556
+     ],
+     [
+      71.4682626,
+      50.9966417
+     ]
+    ]
+   }
+  }
+ ]
+}

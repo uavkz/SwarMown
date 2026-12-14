@@ -12,5 +12,8 @@
   "C5sizeR": 63,
   "C10gridR": 64,
   "C5varied": 65,
-  "C3big": 66
+  "C3big": 66,
+  "C20scatter": 67,
+  "C30scatter": 68,
+  "R12real": 70
 }

@@ -103,14 +103,17 @@ def tsp_ga(M, cx_name, mut_name, pop_size, ngen, mutation_chance, opt_cost, cxpb
     return best_cost, gap, gen_hit
 
 
-def main(seeds=30, pop=50, ngen=60, mutation_chance=0.1):
+def main(seeds=30, pop=50, ngen=39, mutation_chance=0.1):
+    # The initial population counts toward the budget, as in the joint GA:
+    # pop * (ngen + 1) = 50 * 40 = 2000 tour evaluations per repetition, the
+    # budget of one joint run.
     from scripts.ga_multi_common import load_campaign
 
     manifest = json.loads((Path(__file__).resolve().parent / "exp_manifest.json").read_text(encoding="utf-8"))
     roles = ["C3line", "C3tri", "C5mixed", "C5holes", "C5varied", "C5size", "C10grid", "C15scatter"]  # N >= 3
 
     results = {}
-    print(f"TSP operator study: seeds={seeds} pop={pop} ngen={ngen}\n")
+    print(f"TSP operator study: seeds={seeds} pop={pop} ngen={ngen} evaluations={pop * (ngen + 1)}\n")
     for ri, role in enumerate(roles):
         cd = load_campaign(manifest[role])
         M = transit_matrix(cd)

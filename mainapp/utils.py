@@ -182,7 +182,20 @@ def drone_flight_price(drone, distance, time, climb_meters=0, energy_per_meter_c
     return drone_price
 
 
-def flight_penalty(time, borderline_time, max_time, salary, drone_price, total_grid, grid_traversed):
+def flight_penalty(
+    time, borderline_time, max_time, salary, drone_price, total_grid, grid_traversed, coverage_tolerance=3
+):
+    """Working-day and coverage penalty.
+
+    The overtime multiplier of (salary + drone_price) is 0 up to
+    borderline_time, rises linearly to 1 at max_time and continues as
+    1000 ** (time - max_time) beyond it, so it is continuous and non-decreasing
+    in time (the exponent is capped at 10 to avoid overflow).
+
+    A fixed 1,000,000 is added when more than coverage_tolerance grid points
+    are left uncovered. The single-field scripts keep the historical tolerance
+    of 3 points; the multi-field planner passes 0 (any uncovered point).
+    """
     penalty = 0
     if time > max_time:
         exponent = min(time - max_time, 10)
@@ -190,7 +203,7 @@ def flight_penalty(time, borderline_time, max_time, salary, drone_price, total_g
     elif time > borderline_time and max_time > borderline_time:
         penalty = (salary + drone_price) * (time - borderline_time) / (max_time - borderline_time)
 
-    if total_grid - grid_traversed > 3:
+    if total_grid - grid_traversed > coverage_tolerance:
         penalty += 1_000_000
     return penalty
 

@@ -11,6 +11,8 @@ repos:
       - id: debug-statements
       - id: check-added-large-files
         args: ["--maxkb=500"]
+        # result files of the paper experiments are data, not accidental binaries
+        exclude: "^(scripts/exp_[a-z_]+\\.jsonl|experiments/plan_audit\\.json)$"
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.5

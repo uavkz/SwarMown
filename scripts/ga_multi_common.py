@@ -8,6 +8,7 @@ GA loop, and result saving.
 import json
 import random
 from collections import defaultdict
+from pathlib import Path
 
 from scripts.ga_common import (
     _WP_LAT,
@@ -107,13 +108,23 @@ def load_campaign(campaign_id):
             }
         )
 
-    return {
+    campaign_data = {
         "campaign": campaign,
         "fields_data": fields_data,
         "drones_list": drones_list,
         "num_drones": len(drones_list),
         "num_fields": len(fields_data),
     }
+    # Optional road-network distances between the fields (real-boundary case
+    # study): scripts/exp_road_km.json maps a campaign name to the directed
+    # N x N matrix of driving distances in km, from the road exit of the row
+    # field to the road entry of the column field, fields in default order.
+    road_km_path = Path(__file__).resolve().parent / "exp_road_km.json"
+    if road_km_path.exists():
+        road_km = json.loads(road_km_path.read_text(encoding="utf-8")).get(campaign.name)
+        if road_km is not None:
+            campaign_data["road_km"] = road_km
+    return campaign_data
 
 
 # --- Individual generation --------------------------------------------------
@@ -453,34 +464,276 @@ def mutate_multi(ind, num_drones, num_fields, mutation_chance, order_mutation="s
 
 # --- Evaluation -------------------------------------------------------------
 
+# Route construction is by far the most expensive step of an evaluation and it
+# depends only on the genes of one field. Crossover and mutation leave most
+# field blocks of an offspring untouched, so the reduced result of every
+# constructed route is memoized. The cache never changes the value of an
+# evaluation; the experiment harness clears it at the start of every run.
+_FIELD_CACHE = {}
+_FIELD_CACHE_MAX = 400_000
+
+# Grid points and working waypoints are matched by coordinates rounded to this
+# many decimal degrees (1e-7 degrees is about 1 cm on the ground).
+COVERAGE_MATCH_DECIMALS = 7
+
+
+def clear_field_cache():
+    _FIELD_CACHE.clear()
+
+
+def _arg(args, name, default):
+    value = getattr(args, name, None)
+    return default if value is None else value
+
+
+def route_field(campaign_data, field_idx, direction, start, drone_idx, car_points, args, pyproj_transformer):
+    """Construct the route of one field and reduce it to what the models need.
+
+    Returns a dict with
+      sorties       list of (drone_id, length_m, flight_h, wear_usd, range_use)
+                    in launch order,
+      drive_km      truck legs along the road: entry -> launch stop of sortie 1,
+                    launch stop of sortie j-1 -> launch stop of sortie j, ...,
+                    last launch stop -> last landing stop, landing stop -> exit
+                    (len(sorties) + 2 values),
+      grid_total    number of required grid points,
+      grid_missed   required grid points that no working waypoint visits.
+    """
+    from mainapp.service_routing import get_route
+    from mainapp.utils import calc_vincenty_lonlat, drone_flight_price, waypoints_distance, waypoints_flight_time
+
+    campaign = campaign_data["campaign"]
+    grid_step = _arg(args, "grid_step", campaign.grid_step)
+    # grid_layout="lattice" reproduces the coverage grid of the first version of
+    # the study (see mainapp.services_draw.get_grid); the default is the grid
+    # anchored at the field boundary, with the step measured on the ground
+    anchored_grid = _arg(args, "grid_layout", "anchored") != "lattice"
+    key = (
+        campaign.id,
+        field_idx,
+        grid_step,
+        anchored_grid,
+        args.max_working_speed,
+        direction,
+        start,
+        tuple(drone_idx),
+        tuple(car_points),
+    )
+    hit = _FIELD_CACHE.get(key)
+    if hit is not None:
+        return hit
+
+    fd = campaign_data["fields_data"][field_idx]
+    all_drones = campaign_data["drones_list"]
+    avoidance_config = {
+        "strategy": "2d",
+        "height_min": 10,
+        "height_max": 120,
+        "safety_margin": 5,
+        "climb_rate": 3,
+        "descent_rate": 2,
+        "energy_per_meter_climb": 1.5,
+        "hole_heights": [0.0] * len(fd["holes"]),
+        "strategy_params": None,
+    }
+    route_kwargs = dict(
+        car_move=car_points,
+        direction=direction,
+        start=start,
+        field=[pt[:] for pt in fd["field"]],
+        grid_step=grid_step,
+        road=[pt[:] for pt in fd["road"]],
+        drones=[all_drones[i] for i in drone_idx],
+        pyproj_transformer=pyproj_transformer,
+        avoidance_config=avoidance_config,
+    )
+    if fd["holes"]:
+        route_kwargs["holes"] = [[pt[:] for pt in hole] for hole in fd["holes"]]
+        route_kwargs["simple_holes_traversal"] = True
+
+    grid, waypoints, _, _ = get_route(anchored_grid=anchored_grid, **route_kwargs)
+
+    nd = COVERAGE_MATCH_DECIMALS
+    required = {(round(pt[0], nd), round(pt[1], nd)) for line in grid for pt in line}
+    visited = set()
+    sorties = []
+    stops = []
+    for sortie in waypoints:
+        length_m = waypoints_distance(sortie, lat_f=_WP_LAT, lon_f=_WP_LON)
+        flight_h = waypoints_flight_time(
+            sortie,
+            args.max_working_speed,
+            lat_f=_WP_LAT,
+            lon_f=_WP_LON,
+            max_speed_f=_WP_MAX_SPEED,
+            slowdown_ratio_f=_WP_SLOWDOWN,
+            min_slowdown_ratio_f=_WP_MIN_SLOWDOWN,
+            spray_on_f=_WP_SPRAY,
+        )
+        drone = sortie[0]["drone"]
+        for wp in sortie:
+            if wp["spray_on"]:
+                k = (round(wp["lon"], nd), round(wp["lat"], nd))
+                # a working waypoint that is not a grid point does not count
+                if k in required:
+                    visited.add(k)
+        wear = drone_flight_price(drone, length_m / 1000.0, flight_h)
+        range_use = (length_m / 1000.0) / drone["max_distance_no_load"]
+        sorties.append((drone["id"], length_m, flight_h, wear, range_use))
+        stops.append(([sortie[0]["lon"], sortie[0]["lat"]], [sortie[-1]["lon"], sortie[-1]["lat"]]))
+
+    drive_km = []
+    if sorties:
+        road = fd["road"]
+        position = road[0]
+        for launch, _landing in stops:
+            drive_km.append(calc_vincenty_lonlat(position, launch) or 0.0)
+            position = launch
+        last_landing = stops[-1][1]
+        drive_km.append(calc_vincenty_lonlat(position, last_landing) or 0.0)
+        drive_km.append(calc_vincenty_lonlat(last_landing, road[-1]) or 0.0)
+
+    raw = {
+        "sorties": sorties,
+        "drive_km": drive_km,
+        "grid_total": len(required),
+        "grid_missed": len(required) - len(visited),
+    }
+    if len(_FIELD_CACHE) >= _FIELD_CACHE_MAX:
+        _FIELD_CACHE.clear()
+    _FIELD_CACHE[key] = raw
+    return raw
+
+
+def field_components(raw, args, truck_speed):
+    """Time and cost components of one field from its reduced route.
+
+    Time model. One crew services the launches one after another, in the order
+    in which the constructor created the sorties. A launch needs the crew for
+    the setup time and can start only when the crew is free and at the launch
+    stop and the drone is back from its previous flight; flights of different
+    drones overlap. The truck drives along the road from its entry through the
+    stops to its exit, and this driving time is part of the makespan.
+
+    With crew_model="parallel" the setup operations of different drones may
+    overlap (a crew large enough to service all drones at once): a launch then
+    waits only for the truck and for its own drone. This relaxation is a lower
+    bound on the single-crew makespan and is kept as a sensitivity variant.
+
+    Returns (makespan_h, wear_usd, launches, length_m, truck_km, parallel_h,
+             max_range_use).
+    """
+    sorties = raw["sorties"]
+    if not sorties:
+        return 0.0, 0.0, 0, 0.0, 0.0, 0.0, 0.0
+    setup = _arg(args, "setup_time", SETUP_TIME_PER_FLIGHT_HOURS)
+    drive = raw["drive_km"]
+    truck_km = sum(drive)
+
+    clock = 0.0  # single crew: time at which the crew finished its latest launch
+    landed = {}
+    # Parallel service: the same schedule without the single-server constraint.
+    # A launch waits for the truck and for its own drone only, not for the
+    # previous launch at the same stop; the truck leaves a stop after the last
+    # launch there.
+    par_truck = 0.0
+    par_last_launch = 0.0
+    par_landed = {}
+    wear = 0.0
+    length = 0.0
+    max_use = 0.0
+    for j, (drone_id, length_m, flight_h, wear_j, range_use) in enumerate(sorties):
+        drive_h = drive[j] / truck_speed
+        clock += drive_h
+        clock = max(clock, landed.get(drone_id, 0.0)) + setup
+        landed[drone_id] = clock + flight_h
+        if j == 0 or drive_h > 0:
+            par_truck = par_last_launch + drive_h
+        launch = max(par_truck, par_landed.get(drone_id, 0.0)) + setup
+        par_landed[drone_id] = launch + flight_h
+        par_last_launch = max(par_last_launch, launch)
+        wear += wear_j
+        length += length_m
+        if range_use > max_use:
+            max_use = range_use
+    to_landing = drive[-2] / truck_speed
+    to_exit = drive[-1] / truck_speed
+    serial = max(max(landed.values()), clock + to_landing) + to_exit
+    parallel = max(max(par_landed.values()), par_last_launch + to_landing) + to_exit
+
+    makespan = parallel if _arg(args, "crew_model", "serial") == "parallel" else serial
+    return makespan, wear, len(sorties), length, truck_km, parallel, max_use
+
+
+def transit_km_matrix(campaign_data):
+    """Directed N x N matrix of truck distances between fields, in km.
+
+    Entry [a][b] is the distance from the road exit of field a to the road
+    entry of field b: the geodesic distance by default, or the road-network
+    distance when the campaign carries a "road_km" matrix (real-world case).
+    """
+    cached = campaign_data.get("_transit_km")
+    if cached is not None:
+        return cached
+    from mainapp.utils import calc_vincenty
+
+    fields = campaign_data["fields_data"]
+    n = len(fields)
+    override = campaign_data.get("road_km")
+    matrix = [[0.0] * n for _ in range(n)]
+    for a in range(n):
+        for b in range(n):
+            if a == b:
+                continue
+            if override is not None:
+                matrix[a][b] = float(override[a][b])
+            else:
+                matrix[a][b] = calc_vincenty(fields[a]["road_latlon"][-1], fields[b]["road_latlon"][0]) or 0.0
+    campaign_data["_transit_km"] = matrix
+    return matrix
+
+
+def campaign_cost(wear, launches, field_time, transit_h, truck_km, grid_total, grid_missed, campaign, args):
+    """Cost model (4)-(7). Returns (duration_h, wear_usd, crew_usd, penalty_usd)."""
+    from mainapp.utils import flight_penalty
+
+    wear = wear * _arg(args, "wear_scale", 1.0)
+    duration = field_time + transit_h
+    crew = (
+        _arg(args, "hourly_price", campaign.hourly_price) * duration
+        + _arg(args, "start_price", campaign.start_price) * launches
+        + _arg(args, "truck_km_price", 0.0) * truck_km
+    )
+    penalty = flight_penalty(
+        duration,
+        args.borderline_time,
+        args.max_time,
+        crew,
+        wear,
+        grid_total,
+        grid_total - grid_missed,
+        coverage_tolerance=0,
+    )
+    return duration, wear, crew, penalty
+
 
 def evaluate_multi_individual(individual, campaign_data, args, pyproj_transformer):
     """Evaluate a multi-field individual.
 
-    Calls get_route() once per field in visit order, sums costs, adds transit.
+    Constructs the route of every field (route_field, memoized), applies the
+    time model per field (field_components), adds the inter-field transit in
+    visit order and prices the campaign (campaign_cost).
 
-    Time model: within a field the assigned drones fly concurrently, so the
-    field is done when its slowest drone is done (per-field makespan = max over
-    drones of cumulative flight time at that field). The truck visits fields
-    sequentially, so campaign flight time is the SUM of per-field makespans,
-    plus inter-field transit.
-
-    Units: waypoints_distance() returns meters; drone price_per_kilometer is a
-    per-km rate, so distance is converted to km for pricing.
+    Units: lengths in meters, times in hours, costs in US dollars.
 
     Returns: (distance_m, time_h, drone_price, salary, penalty, starts,
-              transit_time_h, grid_total, grid_missed, drone_usage)
-    where drone_usage maps drone DB id -> [n_flights, flight_hours].
+              transit_time_h, grid_total, grid_missed, drone_usage, extra)
+    where drone_usage maps drone DB id -> [n_flights, flight_hours] and extra
+    holds diagnostics: truck_km (transit plus driving along the field roads),
+    infield_h (driving along the field roads), time_parallel (campaign duration
+    of the same plan under the parallel-service approximation) and
+    max_range_use (largest sortie length divided by the range of its drone).
     """
-    from mainapp.service_routing import get_route
-    from mainapp.utils import (
-        drone_flight_price,
-        flight_penalty,
-        transit_time_hours,
-        waypoints_distance,
-        waypoints_flight_time,
-    )
-
     field_order = decode_order(individual[0])
     directions = individual[1]
     starts = individual[2]
@@ -488,125 +741,81 @@ def evaluate_multi_individual(individual, campaign_data, args, pyproj_transforme
     car_points_map = individual[4]
 
     campaign = campaign_data["campaign"]
-    fields_data = campaign_data["fields_data"]
-    all_drones = campaign_data["drones_list"]
-    truck_speed = getattr(args, "truck_speed", None) or campaign.truck_speed_kmh
+    truck_speed = _arg(args, "truck_speed", campaign.truck_speed_kmh)
+    transit = transit_km_matrix(campaign_data)
 
     total_distance = 0.0
-    total_drone_price = 0.0
+    total_wear = 0.0
     total_starts = 0
-    total_transit_time = 0.0
-    all_grids_total = 0
-    all_grids_traversed = 0
-    field_makespans = []
-    drones_used = set()
+    transit_km = 0.0
+    infield_km = 0.0
+    field_time = 0.0
+    parallel_time = 0.0
+    grid_total = 0
+    grid_missed = 0
+    max_range_use = 0.0
     drone_usage = defaultdict(lambda: [0, 0.0])
 
     for visit_idx, field_idx in enumerate(field_order):
-        fd = fields_data[field_idx]
-        drones = [all_drones[i] for i in drones_map[field_idx]]
-
-        # Transit from previous field
         if visit_idx > 0:
-            prev_idx = field_order[visit_idx - 1]
-            prev_road = fields_data[prev_idx]["road_latlon"]
-            this_road = fd["road_latlon"]
-            total_transit_time += transit_time_hours(prev_road, this_road, truck_speed)
-
-        # Route this field
-        avoidance_config = {
-            "strategy": "2d",
-            "height_min": 10,
-            "height_max": 120,
-            "safety_margin": 5,
-            "climb_rate": 3,
-            "descent_rate": 2,
-            "energy_per_meter_climb": 1.5,
-            "hole_heights": [0.0] * len(fd["holes"]),
-            "strategy_params": None,
-        }
-        route_kwargs = dict(
-            car_move=car_points_map[field_idx],
-            direction=directions[field_idx],
-            start=starts[field_idx],
-            field=[pt[:] for pt in fd["field"]],
-            grid_step=campaign.grid_step,
-            road=[pt[:] for pt in fd["road"]],
-            drones=drones,
-            pyproj_transformer=pyproj_transformer,
-            avoidance_config=avoidance_config,
+            transit_km += transit[field_order[visit_idx - 1]][field_idx]
+        raw = route_field(
+            campaign_data,
+            field_idx,
+            directions[field_idx],
+            starts[field_idx],
+            drones_map[field_idx],
+            car_points_map[field_idx],
+            args,
+            pyproj_transformer,
         )
-        if fd["holes"]:
-            route_kwargs["holes"] = [[pt[:] for pt in hole] for hole in fd["holes"]]
-            route_kwargs["simple_holes_traversal"] = True
-
-        grid, waypoints, _, _ = get_route(**route_kwargs)
-
-        grid_total = sum(len(line) for line in grid)
-        all_grids_total += grid_total
-
-        field_drone_time = defaultdict(float)
-        field_covered = set()
-        for drone_waypoints in waypoints:
-            new_distance = waypoints_distance(drone_waypoints, lat_f=_WP_LAT, lon_f=_WP_LON)
-            new_time = waypoints_flight_time(
-                drone_waypoints,
-                args.max_working_speed,
-                lat_f=_WP_LAT,
-                lon_f=_WP_LON,
-                max_speed_f=_WP_MAX_SPEED,
-                slowdown_ratio_f=_WP_SLOWDOWN,
-                min_slowdown_ratio_f=_WP_MIN_SLOWDOWN,
-                spray_on_f=_WP_SPRAY,
-            )
-            total_distance += new_distance
-            drone_id = drone_waypoints[0]["drone"]["id"]
-            field_drone_time[drone_id] += new_time + SETUP_TIME_PER_FLIGHT_HOURS
-            drones_used.add(drone_id)
+        makespan, wear, launches, length, truck_km, parallel, use = field_components(raw, args, truck_speed)
+        field_time += makespan
+        parallel_time += parallel
+        total_wear += wear
+        total_starts += launches
+        total_distance += length
+        infield_km += truck_km
+        grid_total += raw["grid_total"]
+        grid_missed += raw["grid_missed"]
+        max_range_use = max(max_range_use, use)
+        for drone_id, _length_m, flight_h, _wear, _use in raw["sorties"]:
             drone_usage[drone_id][0] += 1
-            drone_usage[drone_id][1] += new_time
-            total_drone_price += drone_flight_price(drone_waypoints[0]["drone"], new_distance / 1000.0, new_time)
-            field_covered.update(
-                (round(_WP_LAT(wp), 9), round(_WP_LON(wp), 9)) for wp in drone_waypoints if wp["spray_on"]
-            )
-            total_starts += 1
-        if field_drone_time:
-            field_makespans.append(max(field_drone_time.values()))
-        all_grids_traversed += len(field_covered)
+            drone_usage[drone_id][1] += flight_h
 
-    if not drones_used:
-        return 0, 0, 0, 0, 1_000_000, 0, 0, all_grids_total, all_grids_total, {}
+    transit_h = transit_km / truck_speed
+    extra = {
+        "truck_km": transit_km + infield_km,
+        "infield_h": infield_km / truck_speed,
+        "time_parallel": parallel_time + transit_h,
+        "max_range_use": max_range_use,
+    }
+    if total_starts == 0:
+        return 0, 0, 0, 0, 1_000_000, 0, 0, grid_total, grid_total, {}, extra
 
-    total_time = sum(field_makespans) + total_transit_time
-
-    # One crew operates the whole campaign regardless of how many drone models
-    # fly (drones execute waypoints autonomously; an operator launches one,
-    # then services the next). Crew pay is purely per hour + per launch.
-    # (The legacy single-field scripts multiplied by the number of drones used;
-    # that convention is deliberately NOT carried over here.)
-    total_salary = campaign.hourly_price * total_time + campaign.start_price * total_starts
-
-    total_penalty = flight_penalty(
-        total_time,
-        args.borderline_time,
-        args.max_time,
-        total_salary,
-        total_drone_price,
-        all_grids_total,
-        all_grids_traversed,
+    duration, wear, crew, penalty = campaign_cost(
+        total_wear,
+        total_starts,
+        field_time,
+        transit_h,
+        transit_km + infield_km,
+        grid_total,
+        grid_missed,
+        campaign,
+        args,
     )
-
     return (
         total_distance,
-        total_time,
-        total_drone_price,
-        total_salary,
-        total_penalty,
+        duration,
+        wear,
+        crew,
+        penalty,
         total_starts,
-        total_transit_time,
-        all_grids_total,
-        max(all_grids_total - all_grids_traversed, 0),
+        transit_h,
+        grid_total,
+        grid_missed,
         dict(drone_usage),
+        extra,
     )
 
 
