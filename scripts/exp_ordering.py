@@ -294,6 +294,7 @@ def main():
         }
     with open(Path(__file__).resolve().parent / "exp_ordering.json", "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
+        f.write("\n")
 
 
 if __name__ == "__main__":

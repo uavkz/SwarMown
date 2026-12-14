@@ -151,6 +151,7 @@ def main(seeds=30, pop=50, ngen=39, mutation_chance=0.1):
 
     with open(Path(__file__).resolve().parent / "exp_tsp.json", "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
+        f.write("\n")
     print("-> scripts/exp_tsp.json")
 
 

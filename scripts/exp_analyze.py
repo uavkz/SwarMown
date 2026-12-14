@@ -24,7 +24,7 @@ reports tests gives the raw p and the Holm-adjusted p within the family of all
 tests shown in that table; asterisks refer to the adjusted value.
 
 Produces:
-  experiments/results_tables.md       markdown tables (Tables 1-17)
+  experiments/results_tables.md       markdown tables (Tables 1-18)
   experiments/results_summary.json    machine-readable aggregates
   experiments/figures/*.png           statistical figures
 
@@ -1978,7 +1978,7 @@ def main():
     make_figures(base, tsp, summary, all_recs)
     print(f"-> figures in {FIG_DIR}")
 
-    (out_dir / "results_tables.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    (out_dir / "results_tables.md").write_text("\n".join(md).rstrip("\n") + "\n", encoding="utf-8")
     (out_dir / "results_summary.json").write_text(
         json.dumps(_clean(summary), indent=2, default=str) + "\n", encoding="utf-8"
     )
